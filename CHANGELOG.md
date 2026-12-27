@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.4.0] - Unreleased
+
+### Added
+- **Trim video.** Choose the start and end of a single video before standard conversion or target-size compression. The panel starts collapsed. Use the handles, enter times or pick positions in the preview. You can still trim if the preview fails. The minimum clip length is 0.5 seconds, and the source must have a known duration of at least 1 second.
+- **Copy file (Windows only).** Copy the result of a single image, video or audio conversion and paste it with Ctrl+V in Explorer or another app that accepts files.
+
+### Changed
+- Trimmed videos are always re-encoded, even when the source is already under the target size. Kompri estimates the bitrate from the clip length and caps it at twice the source's overall bitrate, with a minimum cap of 1,000 kbps. Output names include the range, e.g. `game_clip_20.5s-27.75s.mp4`.
+
+### Fixed
+- Cancelling a standard video conversion now removes the partial output so you can retry with the same name. A file created at the destination during conversion is preserved.
+- The previous size estimate disappears as soon as you adjust the trim range. Late estimates for older ranges are ignored.
+
+---
+
 ## [1.3.0] - 2026-11-18
 
 ### Changed

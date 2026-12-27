@@ -6,7 +6,7 @@
 
 *Kompri (formerly MediaForge)*
 
-[![Version](https://img.shields.io/badge/version-1.3.0-6366f1?style=flat-square)](https://github.com/Hugodlg91/Kompri/releases)
+[![Version](https://img.shields.io/badge/version-1.4.0-6366f1?style=flat-square)](https://github.com/Hugodlg91/Kompri/releases)
 [![CI](https://github.com/Hugodlg91/Kompri/actions/workflows/ci.yml/badge.svg)](https://github.com/Hugodlg91/Kompri/actions/workflows/ci.yml)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-lightgrey?style=flat-square)](https://github.com/Hugodlg91/Kompri/releases)
@@ -32,9 +32,9 @@ It is designed for anyone who needs reliable, fast media conversion without sacr
 
 Download the latest installer for your platform from the [**Releases**](https://github.com/Hugodlg91/Kompri/releases/latest) page:
 
-- **Windows**: `Kompri_1.3.0_x64-setup.exe` (recommended) or `Kompri_1.3.0_x64_en-US.msi`
-- **macOS (Apple Silicon)**: `Kompri_1.3.0_aarch64.dmg`
-- **Linux**: `Kompri_1.3.0_amd64.AppImage`, `Kompri_1.3.0_amd64.deb` or `Kompri-1.3.0-1.x86_64.rpm`
+- **Windows**: `Kompri_1.4.0_x64-setup.exe` (recommended) or `Kompri_1.4.0_x64_en-US.msi`
+- **macOS (Apple Silicon)**: `Kompri_1.4.0_aarch64.dmg`
+- **Linux**: `Kompri_1.4.0_amd64.AppImage`, `Kompri_1.4.0_amd64.deb` or `Kompri-1.4.0-1.x86_64.rpm`
 
 > [!NOTE]
 > **First-launch security warning (Windows SmartScreen & macOS Gatekeeper)**
@@ -51,8 +51,8 @@ Download the latest installer for your platform from the [**Releases**](https://
 
 MediaForge was renamed **Kompri** in v1.2.2. Your settings and conversion history are kept on every platform (the app identifier `com.mediaforge.app` did not change).
 
-- **Windows (`.exe` installer)**: just run `Kompri_1.3.0_x64-setup.exe`. It offers to close MediaForge if it is running, then silently uninstalls it first (program files, Start Menu and Desktop shortcuts, old `MediaForge` right-click menu) without touching your settings or history. If the right-click menu was enabled, it comes back as **Kompri** the first time Kompri starts. A MediaForge shortcut you pinned to the taskbar must be pinned again.
-- **Windows (`.msi`)**: `Kompri_1.3.0_x64_en-US.msi` replaces an existing MediaForge `.msi` install (MediaForge is removed, Kompri goes to `Program Files\Kompri`). Do not mix the two formats: if you installed MediaForge with the `.exe`, use the Kompri `.exe` (and vice versa), otherwise uninstall MediaForge from *Settings → Apps* first.
+- **Windows (`.exe` installer)**: just run `Kompri_1.4.0_x64-setup.exe`. It offers to close MediaForge if it is running, then silently uninstalls it first (program files, Start Menu and Desktop shortcuts, old `MediaForge` right-click menu) without touching your settings or history. If the right-click menu was enabled, it comes back as **Kompri** the first time Kompri starts. A MediaForge shortcut you pinned to the taskbar must be pinned again.
+- **Windows (`.msi`)**: `Kompri_1.4.0_x64_en-US.msi` replaces an existing MediaForge `.msi` install (MediaForge is removed, Kompri goes to `Program Files\Kompri`). Do not mix the two formats: if you installed MediaForge with the `.exe`, use the Kompri `.exe` (and vice versa), otherwise uninstall MediaForge from *Settings → Apps* first.
 - **macOS**: the new `Kompri.app` does **not** replace `MediaForge.app` (different app name). After installing Kompri, drag `/Applications/MediaForge.app` to the Trash. Your settings are shared and stay in place.
 - **Linux**: the `.deb` / `.rpm` package name changed, so the MediaForge package is not removed automatically. Remove it with your package manager (for example `dpkg -l | grep -i forge` to find its name, then `sudo apt remove <name>`). AppImage users can simply delete the old `MediaForge_*.AppImage`.
 
@@ -70,13 +70,16 @@ MediaForge was renamed **Kompri** in v1.2.2. Your settings and conversion histor
 ### 🎬 Video & 1-Click "Target Size" Compression
 - Formats: **MP4, MKV, AVI, MOV, WEBM**
 - Standard options: resolution, video codec, bitrate
+- **Trim a single video** before converting it or compressing it to a target size. Open **Trim video** and drag the handles, enter start and end times, or use **Start here** and **End here** in the preview. The panel starts collapsed.
+  - Clips must be at least 0.5 seconds long. Trimming requires a known video duration of at least 1 second. If the preview is unavailable, you can still set the times.
+  - The output name includes the selected range, e.g. `game_clip_20.5s-27.75s.mp4`. Trimming is available in the single-file converter only.
 - **1-Click "Target Size" Mode**:
   - Built-in presets for **Discord (20 MB)**, **WhatsApp (16 MB)**, **Gmail (25 MB)**, plus **Custom MB** (default preset sizes are customizable in Settings)
   - **2-Pass H.264 / H.265 encoding** with a **95% container safety budget** (`1 MB = 1,000,000 B`) so output files strictly stay under platform upload limits
   - **H.264 is the default codec.** H.265 gives better quality at the same size, but some recipients won't be able to play it. Choosing H.265 shows a short, non-blocking warning.
   - **"Max quality (slower)"** (off by default): a switch in the Video converter, with a default in Settings. It uses the x264/x265 `slow` preset instead of `medium`, plus a light `hqdn3d` denoise before resizing. In our measurements the quality gain comes mainly from the `slow` preset; the light denoise was neutral on our synthetic test clips (no measurable gain or loss). The target bitrate, the size check and the -10% retry are unchanged. It takes longer to encode (about 1.4× to 2.7× in our measurements). From the CLI, add `--max-quality` (see below). Without the flag, the Settings default applies.
   - **Automatic resolution & FPS downscaling** (orientation-aware for both landscape and 9:16 portrait videos) with live pre-conversion quality/resolution estimate
-  - Automatic **-10% bitrate retry** if an encode ever exceeds the target size, and instant **copy/remux** when the source file is already below the target
+  - Automatic **-10% bitrate retry** if an encode ever exceeds the target size, and instant **copy/remux** for an untrimmed source already below the target. Trimmed clips are always re-encoded.
 - Single file or batch conversion with real-time progress (`Pass 1/2` & `Pass 2/2`) and cancel support
 
 ### 🎵 Audio
@@ -84,6 +87,9 @@ MediaForge was renamed **Kompri** in v1.2.2. Your settings and conversion histor
 - Options: bitrate, sample rate, audio normalization
 - Single file or batch conversion
 - Real-time progress with cancel support
+
+### 📋 Copy a converted file (Windows only)
+- After converting a single image, video or audio file, click **Copy file** in the result. Press **Ctrl+V** in Explorer or an app that accepts pasted files.
 
 ### 🖱️ Windows Explorer Right-Click Context Menu & CLI
 - **Native cascading context menu** on Windows (`.mp4`, `.mov`, `.mkv`, `.avi`, `.webm`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.tiff`, `.mp3`, `.wav`, `.flac`, `.ogg`, `.aac`, `.m4a`) registered under `HKCU\Software\Classes\SystemFileAssociations` (**no administrator rights required**)
@@ -138,7 +144,7 @@ Kompri.exe --action compress --preset whatsapp --wait -- "C:\Videos\clip.mp4"
 | Video & audio conversion | FFmpeg (bundled sidecar) |
 | Image conversion | Rust `image` crate v0.25 |
 | Settings, history & single-instance | `tauri-plugin-store`, `tauri-plugin-single-instance`, `winreg` (Windows) |
-| Tests | Vitest (60 tests) + Rust `#[cfg(test)]` (73 tests) |
+| Tests | Vitest (104 tests) + Rust `#[cfg(test)]` (96 tests) |
 
 ---
 
@@ -146,7 +152,7 @@ Kompri.exe --action compress --preset whatsapp --wait -- "C:\Videos\clip.mp4"
 
 ### Prerequisites
 
-- **Node.js** ≥ 20
+- **Node.js** 24 (the version used in CI)
 - **Rust** (stable toolchain) — [rustup.rs](https://rustup.rs)
 - **FFmpeg & FFprobe binaries** placed in `src-tauri/binaries/`
   → See [`src-tauri/binaries/README.md`](src-tauri/binaries/README.md) for naming conventions and download instructions
@@ -162,7 +168,7 @@ npm run tauri dev
 
 # Run unit tests (Vitest + Rust)
 npm test
-cd src-tauri && cargo test
+cargo test --manifest-path src-tauri/Cargo.toml
 
 # Regenerate with npm run record-demo
 npm run record-demo
@@ -180,9 +186,9 @@ Generates native installers in `src-tauri/target/release/bundle/`:
 
 | Platform | Output |
 |---|---|
-| Windows | `Kompri_1.3.0_x64-setup.exe` (NSIS) + `Kompri_1.3.0_x64_en-US.msi` |
-| macOS | `Kompri_1.3.0_aarch64.dmg` |
-| Linux | `Kompri_1.3.0_amd64.AppImage` + `Kompri_1.3.0_amd64.deb` + `Kompri-1.3.0-1.x86_64.rpm` |
+| Windows | `Kompri_1.4.0_x64-setup.exe` (NSIS) + `Kompri_1.4.0_x64_en-US.msi` |
+| macOS | `Kompri_1.4.0_aarch64.dmg` |
+| Linux | `Kompri_1.4.0_amd64.AppImage` + `Kompri_1.4.0_amd64.deb` + `Kompri-1.4.0-1.x86_64.rpm` |
 
 > **Note:** Each platform can only build its own native installer. Use a CI/CD pipeline (e.g. GitHub Actions) to build all three simultaneously.
 
