@@ -9,8 +9,12 @@ use serde::{Deserialize, Serialize};
 use tauri_plugin_store::StoreExt;
 
 pub mod cli;
+pub mod clipboard;
 pub mod context_menu;
 pub mod target_size;
+pub mod trim;
+
+use trim::{ResolvedTrim, TrimRange};
 
 // ─── State ───────────────────────────────────────────────────────────────────
 
@@ -28,6 +32,9 @@ pub struct AppState {
 /// Stable error code returned when a job of the same kind is already running.
 /// The frontend translates it.
 pub const BUSY_ERROR: &str = "busy";
+
+/// Stable error code returned when a trimmed range holds nothing to encode.
+const TRIM_EMPTY_ERROR: &str = "trim_empty";
 
 /// Exclusive claim on a job slot, released when dropped (also on early return).
 pub struct JobGuard(Arc<AtomicBool>);
@@ -153,9 +160,12 @@ async fn run_ffmpeg(
     args: Vec<String>,
     output_path: String,
 ) -> Result<String, String> {
-    run_ffmpeg_with_pass(app, process_slot, cancel_requested, args, output_path, true, None).await
+    run_ffmpeg_with_pass(app, process_slot, cancel_requested, args, output_path, true, None, None)
+        .await
 }
 
+/// `expected_duration` is the clip length of a trimmed job, `None` otherwise.
+#[allow(clippy::too_many_arguments)]
 async fn run_ffmpeg_with_pass(
     app: tauri::AppHandle,
     process_slot: Arc<Mutex<Option<CommandChild>>>,
@@ -164,6 +174,7 @@ async fn run_ffmpeg_with_pass(
     output_path: String,
     check_output: bool,
     pass_info: Option<(u8, u8)>,
+    expected_duration: Option<f64>,
 ) -> Result<String, String> {
     if cancel_requested.load(Ordering::Acquire) {
         return Err(cancelled_error());
@@ -189,7 +200,8 @@ async fn run_ffmpeg_with_pass(
         }
     }
 
-    let mut total_duration = 0.0f64;
+    // A clip length is known upfront, so the "Duration:" line (whole file) is ignored.
+    let mut total_duration = expected_duration.unwrap_or(0.0);
     let mut out_time_us: Option<u64> = None;
     let mut speed = String::from("N/A");
     let mut stderr_buf = String::new();
@@ -264,6 +276,13 @@ async fn run_ffmpeg_with_pass(
                     return Err(output_exists_error(&output_path));
                 }
 
+                // FFmpeg exits with code 0 when the trimmed range holds no frame.
+                if expected_duration.is_some()
+                    && stderr_buf.contains("Output file is empty, nothing was encoded")
+                {
+                    return Err(TRIM_EMPTY_ERROR.to_string());
+                }
+
                 return if status.code == Some(0) {
                     let done_pct = match pass_info {
                         Some((1, 2)) => 50.0,
@@ -299,6 +318,52 @@ async fn run_ffmpeg_with_pass(
 
 // ─── Commands ────────────────────────────────────────────────────────────────
 
+fn build_convert_video_args(
+    input_path: &str,
+    output_path: &str,
+    resolution: Option<&str>,
+    codec: Option<&str>,
+    bitrate: Option<&str>,
+    trim: Option<&ResolvedTrim>,
+) -> Vec<String> {
+    let mut args = trim::trim_input_args(trim);
+    args.extend([
+        "-i".into(),
+        target_size::safe_media_path(input_path),
+        // machine-readable progress to stdout
+        "-progress".into(),
+        "pipe:1".into(),
+        "-nostats".into(),
+    ]);
+
+    if let Some(res) = resolution {
+        // res is e.g. "1280:720" (FFmpeg uses colon, not 'x', in scale filter)
+        let scale = res.replace('x', ":");
+        args.extend(["-vf".into(), format!("scale={}", scale)]);
+    }
+
+    match codec {
+        Some("h264") => args.extend(["-c:v".into(), "libx264".into()]),
+        Some("h265") => args.extend(["-c:v".into(), "libx265".into()]),
+        Some("vp9") => args.extend(["-c:v".into(), "libvpx-vp9".into()]),
+        _ => {} // auto / copy
+    }
+
+    if let Some(br) = bitrate {
+        args.extend(["-b:v".into(), br.to_string()]);
+    }
+
+    // Refuse existing outputs, including files created after our preflight check.
+    args.extend([
+        "-nostdin".into(),
+        "-n".into(),
+        target_size::safe_media_path(output_path),
+    ]);
+
+    args
+}
+
+#[allow(clippy::too_many_arguments)]
 #[tauri::command(rename_all = "snake_case")]
 async fn convert_video(
     app: tauri::AppHandle,
@@ -308,44 +373,45 @@ async fn convert_video(
     resolution: Option<String>,
     codec: Option<String>,
     bitrate: Option<String>,
+    trim: Option<TrimRange>,
 ) -> Result<String, String> {
-    let mut args: Vec<String> = vec![
-        "-i".into(),
-        target_size::safe_media_path(&input_path),
-        // machine-readable progress to stdout
-        "-progress".into(),
-        "pipe:1".into(),
-        "-nostats".into(),
-    ];
-
-    if let Some(res) = &resolution {
-        // res is e.g. "1280:720" (FFmpeg uses colon, not 'x', in scale filter)
-        let scale = res.replace('x', ":");
-        args.extend(["-vf".into(), format!("scale={}", scale)]);
-    }
-
-    match codec.as_deref() {
-        Some("h264") => args.extend(["-c:v".into(), "libx264".into()]),
-        Some("h265") => args.extend(["-c:v".into(), "libx265".into()]),
-        Some("vp9") => args.extend(["-c:v".into(), "libvpx-vp9".into()]),
-        _ => {} // auto / copy
-    }
-
-    if let Some(br) = &bitrate {
-        args.extend(["-b:v".into(), br.clone()]);
-    }
-
-    // Refuse existing outputs, including files created after our preflight check.
-    args.extend([
-        "-nostdin".into(),
-        "-n".into(),
-        target_size::safe_media_path(&output_path),
-    ]);
-
     let _job = start_ffmpeg_job(&state)?;
+    // Probe only when a trim is requested, to check it against the duration.
+    let trim = match trim {
+        Some(range) => {
+            let info = get_media_info(app.clone(), input_path.clone()).await?;
+            trim::resolve_trim(Some(range), info.duration)?
+        }
+        None => None,
+    };
+    let args = build_convert_video_args(
+        &input_path,
+        &output_path,
+        resolution.as_deref(),
+        codec.as_deref(),
+        bitrate.as_deref(),
+        trim.as_ref(),
+    );
+
     let slot = Arc::clone(&state.current_process);
     let cancel = Arc::clone(&state.cancel_requested);
-    run_ffmpeg(app, slot, cancel, args, output_path).await
+    let result = run_ffmpeg_with_pass(
+        app,
+        slot,
+        cancel,
+        args,
+        output_path.clone(),
+        true,
+        None,
+        trim.map(|t| t.duration_secs()),
+    )
+    .await;
+
+    // FFmpeg leaves a header-only file behind when nothing was encoded.
+    if matches!(result, Err(ref e) if e == TRIM_EMPTY_ERROR) {
+        let _ = std::fs::remove_file(&output_path);
+    }
+    result
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -536,24 +602,50 @@ async fn get_media_info(
 
 // ─── Target-size 2-pass video compression ────────────────────────────────────
 
+/// Plan for the whole video, or for the trimmed clip when there is one.
+fn plan_for_media(
+    target_mb: f64,
+    info: &MediaInfo,
+    trim: Option<&ResolvedTrim>,
+) -> Result<target_size::TargetSizeEstimate, String> {
+    let width = info.width.unwrap_or(1920);
+    let height = info.height.unwrap_or(1080);
+    let fps = info.fps.unwrap_or(30.0);
+    match trim {
+        Some(t) => target_size::compute_trimmed_target_size_plan(
+            target_mb,
+            info.duration,
+            t.duration_secs(),
+            info.file_size,
+            width,
+            height,
+            fps,
+            info.has_audio,
+        ),
+        None => target_size::compute_target_size_plan(
+            target_mb,
+            info.duration,
+            info.file_size,
+            width,
+            height,
+            fps,
+            info.has_audio,
+        ),
+    }
+}
+
 #[tauri::command(rename_all = "snake_case")]
 async fn estimate_target_size(
     app: tauri::AppHandle,
     input_path: String,
     target_mb: f64,
     codec: Option<String>,
+    trim: Option<TrimRange>,
 ) -> Result<target_size::TargetSizeEstimate, String> {
     let _ = codec;
     let info = get_media_info(app, input_path).await?;
-    target_size::compute_target_size_plan(
-        target_mb,
-        info.duration,
-        info.file_size,
-        info.width.unwrap_or(1920),
-        info.height.unwrap_or(1080),
-        info.fps.unwrap_or(30.0),
-        info.has_audio,
-    )
+    let trim = trim::resolve_trim(trim, info.duration)?;
+    plan_for_media(target_mb, &info, trim.as_ref())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -567,10 +659,12 @@ async fn execute_two_pass_attempt(
     codec: Option<&str>,
     video_kbps: u32,
     max_quality: bool,
+    trim: Option<&ResolvedTrim>,
 ) -> Result<(), String> {
     let pass_dir = target_size::PassLogDir::new()?;
+    let expected_duration = trim.map(ResolvedTrim::duration_secs);
 
-    let pass1_args = target_size::build_two_pass_ffmpeg_args_with_options(
+    let pass1_args = target_size::build_two_pass_ffmpeg_args_trimmed(
         input_path,
         output_path,
         plan,
@@ -579,6 +673,7 @@ async fn execute_two_pass_attempt(
         pass_dir.path(),
         video_kbps,
         max_quality,
+        trim,
     );
     run_ffmpeg_with_pass(
         app.clone(),
@@ -588,10 +683,11 @@ async fn execute_two_pass_attempt(
         output_path.to_string(),
         false,
         Some((1, 2)),
+        expected_duration,
     )
     .await?;
 
-    let pass2_args = target_size::build_two_pass_ffmpeg_args_with_options(
+    let pass2_args = target_size::build_two_pass_ffmpeg_args_trimmed(
         input_path,
         output_path,
         plan,
@@ -600,6 +696,7 @@ async fn execute_two_pass_attempt(
         pass_dir.path(),
         video_kbps,
         max_quality,
+        trim,
     );
     let pass2_res = run_ffmpeg_with_pass(
         app.clone(),
@@ -609,6 +706,7 @@ async fn execute_two_pass_attempt(
         output_path.to_string(),
         false,
         Some((2, 2)),
+        expected_duration,
     )
     .await;
 
@@ -664,6 +762,7 @@ async fn compress_single_video_impl(
     codec: Option<String>,
     copy_if_under: bool,
     max_quality: bool,
+    trim: Option<TrimRange>,
 ) -> Result<String, String> {
     if cancel.load(Ordering::Acquire) {
         return Err(cancelled_error());
@@ -671,17 +770,11 @@ async fn compress_single_video_impl(
     ensure_output_available(&output_path)?;
 
     let info = get_media_info(app.clone(), input_path.clone()).await?;
-    let plan = target_size::compute_target_size_plan(
-        target_mb,
-        info.duration,
-        info.file_size,
-        info.width.unwrap_or(1920),
-        info.height.unwrap_or(1080),
-        info.fps.unwrap_or(30.0),
-        info.has_audio,
-    )?;
+    let trim = trim::resolve_trim(trim, info.duration)?;
+    let plan = plan_for_media(target_mb, &info, trim.as_ref())?;
 
-    if plan.already_under_target && copy_if_under {
+    // A stream copy cannot cut precisely: a trimmed clip is always re-encoded.
+    if trim.is_none() && plan.already_under_target && copy_if_under {
         if has_mp4_extension(&input_path) {
             copy_file_create_new(&input_path, &output_path)?;
             let _ = app.emit(
@@ -726,6 +819,7 @@ async fn compress_single_video_impl(
             output_path.clone(),
             false,
             None,
+            None,
         )
         .await
         {
@@ -760,6 +854,7 @@ async fn compress_single_video_impl(
         codec.as_deref(),
         plan.video_kbps,
         max_quality,
+        trim.as_ref(),
     )
     .await?;
 
@@ -785,6 +880,7 @@ async fn compress_single_video_impl(
         codec.as_deref(),
         retry_kbps,
         max_quality,
+        trim.as_ref(),
     )
     .await?;
 
@@ -815,6 +911,7 @@ async fn compress_video_to_size(
     codec: Option<String>,
     copy_if_under: Option<bool>,
     max_quality: Option<bool>,
+    trim: Option<TrimRange>,
 ) -> Result<String, String> {
     let _job = start_ffmpeg_job(&state)?;
     let slot = Arc::clone(&state.current_process);
@@ -829,6 +926,7 @@ async fn compress_video_to_size(
         codec,
         copy_if_under.unwrap_or(false),
         max_quality.unwrap_or(false),
+        trim,
     )
     .await
 }
@@ -881,6 +979,7 @@ async fn compress_video_batch_to_size(
             codec.clone(),
             copy_under,
             use_max_quality,
+            None,
         )
         .await;
 
@@ -1770,6 +1869,7 @@ async fn execute_cli_file_action(
                 Some("h264".to_string()),
                 true,
                 max_quality.unwrap_or(settings.target_size_max_quality),
+                None,
             )
             .await
         }
@@ -2201,6 +2301,7 @@ pub fn run() {
             remove_history_item,
             clear_history,
             open_file,
+            clipboard::copy_file_to_clipboard,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -2211,6 +2312,53 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ── build_convert_video_args ──────────────────────────────────────────────
+
+    #[test]
+    fn test_convert_video_args_without_trim_are_unchanged() {
+        assert_eq!(
+            build_convert_video_args("in.mp4", "out.mp4", None, None, None, None),
+            ["-i", "in.mp4", "-progress", "pipe:1", "-nostats", "-nostdin", "-n", "out.mp4"]
+        );
+        assert_eq!(
+            build_convert_video_args(
+                "in.mov",
+                "out.mp4",
+                Some("1280x720"),
+                Some("h265"),
+                Some("2M"),
+                None,
+            ),
+            [
+                "-i", "in.mov", "-progress", "pipe:1", "-nostats", "-vf", "scale=1280:720",
+                "-c:v", "libx265", "-b:v", "2M", "-nostdin", "-n", "out.mp4",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_convert_video_args_put_trim_right_before_input() {
+        let trim = ResolvedTrim {
+            start_ms: 20_500,
+            end_ms: 27_750,
+        };
+        let args = build_convert_video_args(
+            "in.mp4",
+            "out.mp4",
+            None,
+            Some("h264"),
+            None,
+            Some(&trim),
+        );
+        assert_eq!(
+            args,
+            [
+                "-ss", "20.500", "-t", "7.250", "-i", "in.mp4", "-progress", "pipe:1",
+                "-nostats", "-c:v", "libx264", "-nostdin", "-n", "out.mp4",
+            ]
+        );
+    }
 
     // ── time_str_to_secs ──────────────────────────────────────────────────────
 

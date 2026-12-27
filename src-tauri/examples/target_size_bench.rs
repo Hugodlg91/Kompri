@@ -5,12 +5,16 @@
 //! builds every FFmpeg argument with
 //! `target_size::build_two_pass_ffmpeg_args_with_options`, and replicates the
 //! size check + single -10% retry of `compress_single_video_impl`.
+//! With `--trim-start` and `--trim-end` (both required), the clip goes through
+//! `trim::resolve_trim`, `compute_trimmed_target_size_plan` and
+//! `build_two_pass_ffmpeg_args_trimmed`, like a trimmed job in the app.
 //! The argument vectors are passed to FFmpeg unchanged (including
 //! `-progress pipe:1`; stdout is simply discarded).
 //!
 //! Usage:
 //!   target_size_bench --input IN --output OUT --target-mb 20 [--codec h264|h265]
 //!                     [--max-quality] [--ffmpeg PATH] [--ffprobe PATH] [--plan-only]
+//!                     [--trim-start SECONDS --trim-end SECONDS]
 //!
 //! Prints a single JSON line on stdout.
 
@@ -19,6 +23,7 @@ use std::process::{Command, Stdio};
 use std::time::Instant;
 
 use kompri_lib::target_size;
+use kompri_lib::trim::{self, ResolvedTrim, TrimRange};
 use serde_json::{json, Value};
 
 struct Opts {
@@ -30,6 +35,7 @@ struct Opts {
     ffmpeg: String,
     ffprobe: String,
     plan_only: bool,
+    trim: Option<TrimRange>,
 }
 
 fn parse_args() -> Result<Opts, String> {
@@ -42,7 +48,9 @@ fn parse_args() -> Result<Opts, String> {
         ffmpeg: "ffmpeg".into(),
         ffprobe: "ffprobe".into(),
         plan_only: false,
+        trim: None,
     };
+    let (mut trim_start, mut trim_end) = (None, None);
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         let mut val = |name: &str| it.next().ok_or(format!("missing value for {name}"));
@@ -59,9 +67,31 @@ fn parse_args() -> Result<Opts, String> {
             "--ffmpeg" => opts.ffmpeg = val("--ffmpeg")?,
             "--ffprobe" => opts.ffprobe = val("--ffprobe")?,
             "--plan-only" => opts.plan_only = true,
+            "--trim-start" => {
+                trim_start = Some(
+                    val("--trim-start")?
+                        .parse()
+                        .map_err(|e| format!("bad --trim-start: {e}"))?,
+                )
+            }
+            "--trim-end" => {
+                trim_end = Some(
+                    val("--trim-end")?
+                        .parse()
+                        .map_err(|e| format!("bad --trim-end: {e}"))?,
+                )
+            }
             other => return Err(format!("unknown argument: {other}")),
         }
     }
+    opts.trim = match (trim_start, trim_end) {
+        (Some(start_secs), Some(end_secs)) => Some(TrimRange {
+            start_secs,
+            end_secs,
+        }),
+        (None, None) => None,
+        _ => return Err("--trim-start and --trim-end must be given together".into()),
+    };
     if opts.input.is_empty() {
         return Err("--input is required".into());
     }
@@ -186,10 +216,11 @@ fn two_pass_attempt(
     o: &Opts,
     plan: &target_size::TargetSizeEstimate,
     video_kbps: u32,
+    trim: Option<&ResolvedTrim>,
 ) -> Result<(Vec<String>, Vec<String>), String> {
     let pass_dir = target_size::PassLogDir::new()?;
     let build = |pass: u8| {
-        target_size::build_two_pass_ffmpeg_args_with_options(
+        target_size::build_two_pass_ffmpeg_args_trimmed(
             &o.input,
             &o.output,
             plan,
@@ -198,6 +229,7 @@ fn two_pass_attempt(
             pass_dir.path(),
             video_kbps,
             o.max_quality,
+            trim,
         )
     };
     let p1 = build(1);
@@ -216,16 +248,32 @@ fn file_len(p: &str) -> Result<u64, String> {
 
 fn run(o: &Opts) -> Result<Value, String> {
     let info = probe(&o.ffprobe, &o.input)?;
+    let trim = trim::resolve_trim(o.trim, info.duration)?;
     // Same fallbacks as compress_single_video_impl.
-    let plan = target_size::compute_target_size_plan(
-        o.target_mb,
-        info.duration,
-        info.file_size,
-        info.width.unwrap_or(1920),
-        info.height.unwrap_or(1080),
-        info.fps.unwrap_or(30.0),
-        info.has_audio,
-    )?;
+    let width = info.width.unwrap_or(1920);
+    let height = info.height.unwrap_or(1080);
+    let fps = info.fps.unwrap_or(30.0);
+    let plan = match &trim {
+        Some(t) => target_size::compute_trimmed_target_size_plan(
+            o.target_mb,
+            info.duration,
+            t.duration_secs(),
+            info.file_size,
+            width,
+            height,
+            fps,
+            info.has_audio,
+        ),
+        None => target_size::compute_target_size_plan(
+            o.target_mb,
+            info.duration,
+            info.file_size,
+            width,
+            height,
+            fps,
+            info.has_audio,
+        ),
+    }?;
     let probe_json = json!({
         "duration": info.duration,
         "width": info.width,
@@ -245,7 +293,7 @@ fn run(o: &Opts) -> Result<Value, String> {
     let started = Instant::now();
     let mut attempts = Vec::new();
 
-    let (p1, p2) = two_pass_attempt(o, &plan, plan.video_kbps)?;
+    let (p1, p2) = two_pass_attempt(o, &plan, plan.video_kbps, trim.as_ref())?;
     let first_bytes = file_len(&o.output)?;
     attempts.push(json!({ "video_kbps": plan.video_kbps, "bytes": first_bytes }));
     let (mut final_bytes, mut last_p1, mut last_p2, mut retried) = (first_bytes, p1, p2, false);
@@ -254,7 +302,7 @@ fn run(o: &Opts) -> Result<Value, String> {
         // Same as the app: delete, retry ONCE at -10% video bitrate.
         let _ = std::fs::remove_file(&o.output);
         let retry_kbps = target_size::scale_kbps_for_retry(plan.video_kbps);
-        let (p1, p2) = two_pass_attempt(o, &plan, retry_kbps)?;
+        let (p1, p2) = two_pass_attempt(o, &plan, retry_kbps, trim.as_ref())?;
         final_bytes = file_len(&o.output)?;
         attempts.push(json!({ "video_kbps": retry_kbps, "bytes": final_bytes }));
         last_p1 = p1;

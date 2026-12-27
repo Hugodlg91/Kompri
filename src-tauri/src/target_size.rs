@@ -3,6 +3,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
+use crate::trim::{trim_input_args, ResolvedTrim};
+
 /// 1 decimal Megabyte = 1,000,000 bytes.
 /// Using 1,000,000 bytes per MB ensures that a 10 MB target (10,000,000 bytes)
 /// is strictly under both 10 decimal MB (10,000,000 B) and 10 binary MiB (10,485,760 B).
@@ -18,6 +20,11 @@ pub const MAX_QUALITY_DENOISE_FILTER: &str = "hqdn3d=0.6:0.4:0.9:0.6";
 
 /// Minimum allowed video bitrate (kbps) before rejecting the target size as unachievable.
 const MIN_VIDEO_KBPS: i64 = 30;
+
+/// A trimmed clip gets at most this many times the overall source bitrate...
+pub const TRIM_BITRATE_CAP_FACTOR: f64 = 2.0;
+/// ...but never a ceiling below this one (kbps).
+pub const TRIM_BITRATE_CAP_FLOOR_KBPS: u32 = 1000;
 
 /// Monotonic counter used to disambiguate concurrent 2-pass log directories within a process.
 static PASS_LOG_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -160,6 +167,45 @@ pub fn compute_target_size_plan(
     })
 }
 
+/// Same plan for a clip cut out of the source: the budget is spread over the clip
+/// duration, then the video bitrate is capped so that a very short clip does not
+/// get an absurd one. `source_size_bytes` stays the size of the whole file.
+#[allow(clippy::too_many_arguments)]
+pub fn compute_trimmed_target_size_plan(
+    target_mb: f64,
+    source_duration_secs: f64,
+    trim_duration_secs: f64,
+    source_size_bytes: u64,
+    source_width: u32,
+    source_height: u32,
+    source_fps: f64,
+    has_audio: bool,
+) -> Result<TargetSizeEstimate, String> {
+    // A source size of 0 keeps `already_under_target` false (the size of the whole
+    // file says nothing about the clip), so `target_too_small` stays enforced.
+    let mut plan = compute_target_size_plan(
+        target_mb,
+        trim_duration_secs,
+        0,
+        source_width,
+        source_height,
+        source_fps,
+        has_audio,
+    )?;
+    plan.source_size_bytes = source_size_bytes;
+
+    // Applied after the resolution/fps choice, so the cap never reduces the picture.
+    if source_size_bytes > 0 && source_duration_secs.is_finite() && source_duration_secs > 0.0 {
+        let source_kbps = source_size_bytes as f64 * 8.0 / source_duration_secs / 1000.0;
+        let cap_kbps = (source_kbps * TRIM_BITRATE_CAP_FACTOR)
+            .floor()
+            .max(f64::from(TRIM_BITRATE_CAP_FLOOR_KBPS)) as u32;
+        plan.video_kbps = plan.video_kbps.min(cap_kbps);
+    }
+
+    Ok(plan)
+}
+
 /// RAII temporary directory guard for FFmpeg 2-pass log files (`ffmpeg2pass`, `x265_2pass.log`, etc.).
 /// Removes the directory and all generated pass files when dropped.
 #[derive(Debug)]
@@ -261,15 +307,42 @@ pub fn build_two_pass_ffmpeg_args_with_options(
     video_kbps: u32,
     max_quality: bool,
 ) -> Vec<String> {
+    build_two_pass_ffmpeg_args_trimmed(
+        input_path,
+        output_path,
+        plan,
+        codec,
+        pass,
+        pass_dir,
+        video_kbps,
+        max_quality,
+        None,
+    )
+}
+
+/// Same as [`build_two_pass_ffmpeg_args_with_options`], reading only the `trim`
+/// range of the input. Both passes must receive the same range.
+#[allow(clippy::too_many_arguments)]
+pub fn build_two_pass_ffmpeg_args_trimmed(
+    input_path: &str,
+    output_path: &str,
+    plan: &TargetSizeEstimate,
+    codec: Option<&str>,
+    pass: u8,
+    pass_dir: &Path,
+    video_kbps: u32,
+    max_quality: bool,
+    trim: Option<&ResolvedTrim>,
+) -> Vec<String> {
     let is_pass_one = pass == 1;
     let pass_num = if is_pass_one { "1" } else { "2" };
     let safe_input = safe_media_path(input_path);
     let safe_output = safe_media_path(output_path);
     let overwrite_flag = if is_pass_one { "-y" } else { "-n" };
 
-    let mut args: Vec<String> = vec![
-        overwrite_flag.into(),
-        "-nostdin".into(),
+    let mut args: Vec<String> = vec![overwrite_flag.into(), "-nostdin".into()];
+    args.extend(trim_input_args(trim));
+    args.extend([
         "-i".into(),
         safe_input,
         "-progress".into(),
@@ -280,7 +353,7 @@ pub fn build_two_pass_ffmpeg_args_with_options(
         "-sn".into(),
         "-pix_fmt".into(),
         "yuv420p".into(),
-    ];
+    ]);
 
     // Order: fps -> denoise -> scale. Dropping frames first means hqdn3d only runs on the
     // frames that are kept; the denoise still runs before scaling.
@@ -943,5 +1016,148 @@ mod tests {
         assert!(has_arg_pair(&mq_plain, "-c:v", "libx265"));
         assert!(has_arg_pair(&mq_plain, "-preset", "slow"));
         assert!(has_arg_pair(&mq_plain, "-vf", "hqdn3d=0.6:0.4:0.9:0.6"));
+    }
+
+    #[test]
+    fn test_trimmed_args_without_trim_match_untrimmed_builder() {
+        let plan = compute_target_size_plan(20.0, 60.0, 160_997_966, 1920, 1080, 60.0, true)
+            .expect("valid plan");
+        let pass_dir = Path::new("kompri-trim-pass");
+        for codec in ["h264", "h265"] {
+            for pass in [1, 2] {
+                for max_quality in [false, true] {
+                    let untrimmed = build_two_pass_ffmpeg_args_with_options(
+                        "in.mp4",
+                        "out.mp4",
+                        &plan,
+                        Some(codec),
+                        pass,
+                        pass_dir,
+                        plan.video_kbps,
+                        max_quality,
+                    );
+                    let none = build_two_pass_ffmpeg_args_trimmed(
+                        "in.mp4",
+                        "out.mp4",
+                        &plan,
+                        Some(codec),
+                        pass,
+                        pass_dir,
+                        plan.video_kbps,
+                        max_quality,
+                        None,
+                    );
+                    assert_eq!(none, untrimmed);
+                    assert_eq!(&none[2..4], ["-i", "in.mp4"]);
+                    assert!(!none.iter().any(|a| a == "-ss" || a == "-t"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_trimmed_args_are_identical_in_both_passes_and_retry() {
+        let plan = compute_target_size_plan(20.0, 60.0, 160_997_966, 1920, 1080, 60.0, true)
+            .expect("valid plan");
+        let trim = ResolvedTrim {
+            start_ms: 20_500,
+            end_ms: 27_750,
+        };
+        let pass_dir = Path::new("kompri-trim-pass");
+        for codec in ["h264", "h265"] {
+            for video_kbps in [plan.video_kbps, scale_kbps_for_retry(plan.video_kbps)] {
+                for (pass, overwrite) in [(1, "-y"), (2, "-n")] {
+                    let trimmed = build_two_pass_ffmpeg_args_trimmed(
+                        "in.mp4",
+                        "out.mp4",
+                        &plan,
+                        Some(codec),
+                        pass,
+                        pass_dir,
+                        video_kbps,
+                        false,
+                        Some(&trim),
+                    );
+                    assert_eq!(
+                        &trimmed[..8],
+                        [overwrite, "-nostdin", "-ss", "20.500", "-t", "7.250", "-i", "in.mp4"]
+                    );
+                    // Apart from the range, nothing differs from the untrimmed encode.
+                    let mut without_range = trimmed.clone();
+                    without_range.drain(2..6);
+                    assert_eq!(
+                        without_range,
+                        build_two_pass_ffmpeg_args_with_options(
+                            "in.mp4",
+                            "out.mp4",
+                            &plan,
+                            Some(codec),
+                            pass,
+                            pass_dir,
+                            video_kbps,
+                            false,
+                        )
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_trimmed_plan_spreads_budget_and_caps_short_clips() {
+        let plan = |clip_secs| {
+            compute_trimmed_target_size_plan(
+                20.0, 60.0, clip_secs, 160_997_966, 1920, 1080, 60.0, true,
+            )
+            .expect("valid plan")
+        };
+
+        let ten = plan(10.0);
+        assert_eq!(ten.video_kbps, 15_104);
+        assert_eq!(ten.audio_kbps, 96);
+        assert_eq!(ten.source_size_bytes, 160_997_966);
+        assert!(!ten.already_under_target);
+
+        // 2 x 21466 kbps source bitrate caps what would otherwise be 75904 kbps.
+        assert_eq!(plan(2.0).video_kbps, 42_932);
+    }
+
+    #[test]
+    fn test_trimmed_plan_cap_floor_does_not_shrink_the_picture() {
+        let plan =
+            compute_trimmed_target_size_plan(20.0, 60.0, 5.0, 402_360, 1920, 1080, 60.0, true)
+                .expect("valid plan");
+        assert_eq!(plan.video_kbps, TRIM_BITRATE_CAP_FLOOR_KBPS);
+        assert_eq!((plan.target_width, plan.target_height), (1920, 1080));
+        assert_eq!(plan.target_fps, 60);
+        assert!(!plan.downscaled && !plan.fps_reduced);
+        assert!(!plan.already_under_target);
+    }
+
+    #[test]
+    fn test_trimmed_plan_without_source_size_or_duration_is_not_capped() {
+        for (source_duration, source_size) in [(60.0, 0), (0.0, 402_360)] {
+            let plan = compute_trimmed_target_size_plan(
+                20.0,
+                source_duration,
+                5.0,
+                source_size,
+                1920,
+                1080,
+                60.0,
+                true,
+            )
+            .expect("valid plan");
+            assert_eq!(plan.video_kbps, 30_304);
+        }
+    }
+
+    #[test]
+    fn test_trimmed_plan_keeps_target_too_small_for_a_long_clip() {
+        // The whole source is under the target, but a 7000 s clip cannot fit 1 MB.
+        assert_eq!(
+            compute_trimmed_target_size_plan(1.0, 7200.0, 7000.0, 900_000, 1280, 720, 30.0, true),
+            Err("target_too_small".to_string())
+        );
     }
 }
