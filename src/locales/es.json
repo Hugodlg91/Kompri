@@ -53,6 +53,20 @@
     "maxQuality": "Calidad máxima (más lento)",
     "maxQualityHint": "Preset slow + reducción de ruido ligera antes de redimensionar"
   },
+  "trim": {
+    "label": "Recortar el vídeo",
+    "start": "Inicio",
+    "end": "Fin",
+    "clipLength": "Duración del clip: {{duration}}",
+    "reset": "Restablecer el recorte",
+    "setStart": "Inicio aquí",
+    "setEnd": "Fin aquí",
+    "previewUnavailable": "Vista previa no disponible para este formato. El recorte funciona igualmente.",
+    "errorRange": "El intervalo elegido no es válido.",
+    "errorTooShort": "El clip debe durar al menos 0,5 segundos.",
+    "errorDuration": "Duración del vídeo desconocida: no se puede recortar.",
+    "errorEmpty": "Este clip no contiene ninguna imagen. Elige otro intervalo."
+  },
   "status": {
     "ready": "Listo",
     "done": "Conversión completada",
@@ -135,7 +149,11 @@
     "success": "¡Conversión completada!",
     "openFile": "Abrir archivo",
     "openFolder": "Abrir carpeta",
-    "newConversion": "Nueva conversión"
+    "newConversion": "Nueva conversión",
+    "copyFile": "Copiar archivo",
+    "fileCopied": "Archivo copiado",
+    "copyFailed": "No se pudo copiar. Inténtalo de nuevo.",
+    "copyMissing": "Archivo no encontrado."
   },
   "batch": {
     "toggle": "Lote",

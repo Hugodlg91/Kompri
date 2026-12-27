@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -9,8 +9,10 @@ import {
   TargetSizeEstimate,
 } from "../../hooks/useConversion";
 import { buildOutputPath, formatFileSize, formatDuration } from "../../utils/path";
+import { isTrimActive, trimErrorKey, trimSuffix, TrimRange } from "../../utils/trim";
 import { useSettingsContext } from "../../context/SettingsContext";
 import { ProgressBar } from "./ProgressBar";
+import { TrimPanel } from "./TrimPanel";
 import { DropZone } from "../ui/DropZone";
 import { ConversionResult } from "../ui/ConversionResult";
 import {
@@ -233,6 +235,10 @@ export function VideoConverter({
   const [inputPath, setInputPath] = useState<string | null>(null);
   const [mediaInfo, setMediaInfo] = useState<MediaInfo | null>(null);
   const [finalOutputPath, setFinalOutputPath] = useState<string | null>(null);
+  // null = the whole video.
+  const [trim, setTrim] = useState<TrimRange | null>(null);
+  const [trimOpen, setTrimOpen] = useState(false);
+  const mediaRequestRef = useRef(0);
   const [batchFiles, setBatchFiles] = useState<string[]>([]);
 
   const [outputFormat, setOutputFormat] = useState<VideoFormat>(
@@ -268,10 +274,24 @@ export function VideoConverter({
           ? gmailMb
           : Math.max(1, parseFloat(customTargetMb) || 10);
 
+  const duration = mediaInfo?.duration ?? 0;
+  const canTrim = mode === "single" && Number.isFinite(duration) && duration >= 1;
+  const activeTrim = canTrim && isTrimActive(trim, duration) ? trim : null;
+
   const effectiveFormat: VideoFormat = targetPreset !== "off" ? "mp4" : outputFormat;
   const outputPath = inputPath
-    ? buildOutputPath(inputPath, effectiveFormat, settings.output_dir ?? undefined)
+    ? buildOutputPath(
+        inputPath,
+        effectiveFormat,
+        settings.output_dir ?? undefined,
+        activeTrim ? trimSuffix(activeTrim) : undefined
+      )
     : null;
+
+  const errorText = (message: string) => {
+    const key = trimErrorKey(message);
+    return key ? t(key) : message;
+  };
 
   const isConverting = status === "converting";
   const isDone = status === "done";
@@ -284,23 +304,30 @@ export function VideoConverter({
     }
     let cancelled = false;
     setEstimateError(null);
-    estimateTargetSize(inputPath, activeTargetMb, targetCodec)
-      .then((res) => {
-        if (!cancelled) {
-          setEstimate(res);
-          setEstimateError(null);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setEstimate(null);
-          setEstimateError(String(err));
-        }
-      });
+    const run = () => {
+      estimateTargetSize(inputPath, activeTargetMb, targetCodec, activeTrim ?? undefined)
+        .then((res) => {
+          if (!cancelled) {
+            setEstimate(res);
+            setEstimateError(null);
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setEstimate(null);
+            setEstimateError(String(err));
+          }
+        });
+    };
+    // Dragging a trim handle changes the range continuously: wait for a pause.
+    let timer: number | undefined;
+    if (activeTrim) timer = window.setTimeout(run, 300);
+    else run();
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [mode, inputPath, targetPreset, activeTargetMb, targetCodec, estimateTargetSize]);
+  }, [mode, inputPath, targetPreset, activeTargetMb, targetCodec, activeTrim, estimateTargetSize]);
 
   const handleFileSelected = useCallback(
     async (path: string) => {
@@ -308,7 +335,14 @@ export function VideoConverter({
       setFinalOutputPath(null);
       reset();
       setMediaInfo(null);
-      try { const info = await getMediaInfo(path); setMediaInfo(info); } catch { /* non-blocking */ }
+      setTrim(null);
+      setTrimOpen(false);
+      // A late answer for a previous file must not give its duration to this one.
+      const request = ++mediaRequestRef.current;
+      try {
+        const info = await getMediaInfo(path);
+        if (request === mediaRequestRef.current) setMediaInfo(info);
+      } catch { /* non-blocking */ }
     },
     [getMediaInfo, reset]
   );
@@ -340,25 +374,31 @@ export function VideoConverter({
 
   const handleConvert = useCallback(async () => {
     if (!inputPath || !outputPath) return;
-    if (targetPreset !== "off") {
-      const res = await compressVideoToSize({
-        input_path: inputPath,
-        output_path: outputPath,
-        target_mb: activeTargetMb,
-        codec: targetCodec,
-        copy_if_under: false,
-        max_quality: maxQuality,
-      });
-      if (typeof res === "string" && res.length > 0) setFinalOutputPath(res);
-    } else {
-      const res = await convertVideo({
-        input_path: inputPath,
-        output_path: outputPath,
-        resolution,
-        codec,
-        bitrate,
-      });
-      if (typeof res === "string" && res.length > 0) setFinalOutputPath(res);
+    try {
+      if (targetPreset !== "off") {
+        const res = await compressVideoToSize({
+          input_path: inputPath,
+          output_path: outputPath,
+          target_mb: activeTargetMb,
+          codec: targetCodec,
+          copy_if_under: false,
+          max_quality: maxQuality,
+          ...(activeTrim && { trim: activeTrim }),
+        });
+        if (typeof res === "string" && res.length > 0) setFinalOutputPath(res);
+      } else {
+        const res = await convertVideo({
+          input_path: inputPath,
+          output_path: outputPath,
+          resolution,
+          codec,
+          bitrate,
+          ...(activeTrim && { trim: activeTrim }),
+        });
+        if (typeof res === "string" && res.length > 0) setFinalOutputPath(res);
+      }
+    } catch {
+      // The hook has already put the message in the error banner.
     }
   }, [
     inputPath,
@@ -372,6 +412,7 @@ export function VideoConverter({
     resolution,
     codec,
     bitrate,
+    activeTrim,
   ]);
 
   const handleFormatChange = (fmt: VideoFormat) => {
@@ -581,7 +622,7 @@ export function VideoConverter({
               </button>
             </div>
 
-            {mode === "single" && estimate?.already_under_target && (
+            {mode === "single" && !activeTrim && estimate?.already_under_target && (
               <div
                 style={{
                   display: "flex",
@@ -638,7 +679,7 @@ export function VideoConverter({
               >
                 {estimateError.toLowerCase().includes("small") || estimateError.toLowerCase().includes("faible")
                   ? t("targetSize.tooSmall")
-                  : estimateError}
+                  : errorText(estimateError)}
               </div>
             )}
           </div>
@@ -777,6 +818,17 @@ export function VideoConverter({
 
           {inputPath && !isConverting && !isDone && (
             <>
+              {canTrim && (
+                <TrimPanel
+                  inputPath={inputPath}
+                  duration={duration}
+                  value={trim ?? { start_secs: 0, end_secs: Math.round(duration * 1000) / 1000 }}
+                  onChange={(r) => setTrim(isTrimActive(r, duration) ? r : null)}
+                  onReset={() => setTrim(null)}
+                  open={trimOpen}
+                  onOpenChange={setTrimOpen}
+                />
+              )}
               {optionsPanel}
               <button
                 className="btn-primary"
@@ -812,6 +864,9 @@ export function VideoConverter({
                 setInputPath(null);
                 setFinalOutputPath(null);
                 setMediaInfo(null);
+                setTrim(null);
+                setTrimOpen(false);
+                mediaRequestRef.current++;
                 setEstimate(null);
                 setEstimateError(null);
               }}
@@ -914,7 +969,7 @@ export function VideoConverter({
       {status === "error" && error && (
         <div style={{ display: "flex", gap: "8px", color: "var(--error)", fontSize: "13px", background: "rgba(248,113,113,0.06)", border: "1px solid rgba(248,113,113,0.2)", borderRadius: "10px", padding: "12px 14px", minWidth: 0, overflowWrap: "anywhere" }}>
           <IcnX size={15} strokeWidth={2.5} style={{ flexShrink: 0, marginTop: "1px" }} />
-          <span>{t("converter.error")}: {error === "busy" ? t("converter.busy") : error}</span>
+          <span>{t("converter.error")}: {error === "busy" ? t("converter.busy") : errorText(error)}</span>
         </div>
       )}
     </div>

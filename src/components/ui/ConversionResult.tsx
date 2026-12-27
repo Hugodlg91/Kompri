@@ -1,7 +1,7 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { IcnCheck, IcnFolder, IcnExternalLink, IcnRefresh } from "./Icons";
+import { IcnCheck, IcnCopy, IcnFolder, IcnExternalLink, IcnRefresh } from "./Icons";
 
 interface ConversionResultProps {
   outputPath: string;
@@ -11,6 +11,45 @@ interface ConversionResultProps {
 export function ConversionResult({ outputPath, onNewConversion }: ConversionResultProps) {
   const { t } = useTranslation();
   const fileName = outputPath.split(/[\\/]/).pop() ?? outputPath;
+  const [canCopy, setCanCopy] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "missing" | "failed">("idle");
+  const copyTimer = useRef<number | undefined>(undefined);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    (async () => {
+      try {
+        // Only Windows can put a file on the clipboard for now.
+        const platform = await invoke("get_platform");
+        if (mounted.current) setCanCopy(platform === "windows");
+      } catch { /* no button */ }
+    })();
+    return () => {
+      mounted.current = false;
+      window.clearTimeout(copyTimer.current);
+    };
+  }, []);
+
+  const handleCopyFile = useCallback(async () => {
+    window.clearTimeout(copyTimer.current);
+    setCopyState("idle");
+    try {
+      await invoke("copy_file_to_clipboard", { path: outputPath });
+      if (!mounted.current) return;
+      setCopyState("copied");
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopyState("idle"), 2000);
+    } catch (e) {
+      console.error("copy_file_to_clipboard error:", e);
+      if (mounted.current) setCopyState(String(e) === "file_not_found" ? "missing" : "failed");
+    }
+  }, [outputPath]);
+
+  const copyError =
+    copyState === "missing" ? t("result.copyMissing")
+    : copyState === "failed" ? t("result.copyFailed")
+    : null;
 
   const handleOpenFile = useCallback(async () => {
     try {
@@ -82,7 +121,24 @@ export function ConversionResult({ outputPath, onNewConversion }: ConversionResu
             <IcnFolder size={14} />
             {t("result.openFolder")}
           </button>
+          {canCopy && (
+            <button className="btn-ghost" onClick={handleCopyFile} style={{ flexShrink: 0, gap: "6px" }}>
+              {copyState === "copied" ? <IcnCheck size={14} /> : <IcnCopy size={14} />}
+              {copyState === "copied" ? t("result.fileCopied") : t("result.copyFile")}
+            </button>
+          )}
         </div>
+
+        {/* Always rendered so that screen readers hear the change. */}
+        {canCopy && (
+          <p
+            role="status"
+            className={copyError ? undefined : "sr-only"}
+            style={copyError ? { flexBasis: "100%", fontSize: "12px", color: "var(--error)" } : undefined}
+          >
+            {copyError ?? (copyState === "copied" ? t("result.fileCopied") : "")}
+          </p>
+        )}
       </div>
 
       <button className="btn-primary" onClick={onNewConversion} style={{ width: "fit-content" }}>

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { HistoryItem } from "./useHistory";
+import type { TrimRange } from "../utils/trim";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -39,6 +40,7 @@ export interface CompressVideoToSizeParams {
   codec?: string;
   copy_if_under?: boolean;
   max_quality?: boolean;
+  trim?: TrimRange;
 }
 
 export interface CompressVideoBatchParams {
@@ -57,6 +59,7 @@ export interface VideoConvertParams {
   resolution?: string;
   codec?: string;
   bitrate?: string;
+  trim?: TrimRange;
 }
 
 export interface AudioConvertParams {
@@ -428,8 +431,14 @@ export function useConversion() {
   );
 
   const estimateTargetSize = useCallback(
-    (input_path: string, target_mb: number, codec?: string): Promise<TargetSizeEstimate> =>
-      invoke<TargetSizeEstimate>("estimate_target_size", { input_path, target_mb, codec }),
+    (input_path: string, target_mb: number, codec?: string, trim?: TrimRange): Promise<TargetSizeEstimate> =>
+      // The `trim` key must be absent, not undefined, when nothing is trimmed.
+      invoke<TargetSizeEstimate>("estimate_target_size", {
+        input_path,
+        target_mb,
+        codec,
+        ...(trim && { trim }),
+      }),
     []
   );
 

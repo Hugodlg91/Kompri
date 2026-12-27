@@ -53,6 +53,20 @@
     "maxQuality": "Qualité max (plus lent)",
     "maxQualityHint": "Preset slow + léger débruitage avant redimensionnement"
   },
+  "trim": {
+    "label": "Découper la vidéo",
+    "start": "Début",
+    "end": "Fin",
+    "clipLength": "Durée de l'extrait : {{duration}}",
+    "reset": "Réinitialiser la découpe",
+    "setStart": "Début ici",
+    "setEnd": "Fin ici",
+    "previewUnavailable": "Aperçu indisponible pour ce format. La découpe fonctionne quand même.",
+    "errorRange": "La plage choisie n'est pas valide.",
+    "errorTooShort": "L'extrait doit durer au moins 0,5 seconde.",
+    "errorDuration": "Durée de la vidéo inconnue : découpe impossible.",
+    "errorEmpty": "Cet extrait ne contient aucune image. Choisissez une autre plage."
+  },
   "status": {
     "ready": "Prêt",
     "done": "Conversion terminée",
@@ -135,7 +149,11 @@
     "success": "Conversion terminée !",
     "openFile": "Ouvrir le fichier",
     "openFolder": "Ouvrir le dossier",
-    "newConversion": "Nouvelle conversion"
+    "newConversion": "Nouvelle conversion",
+    "copyFile": "Copier le fichier",
+    "fileCopied": "Fichier copié",
+    "copyFailed": "Copie impossible. Réessayez.",
+    "copyMissing": "Fichier introuvable."
   },
   "batch": {
     "toggle": "Batch",

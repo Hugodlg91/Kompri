@@ -1,6 +1,6 @@
 /**
- * Build the output path from an input path, a new extension, and an optional
- * destination folder.
+ * Build the output path from an input path, a new extension, an optional
+ * destination folder and an optional name suffix.
  *
  * Examples:
  *   buildOutputPath("/home/user/video.mp4", "mkv")
@@ -11,7 +11,8 @@
 export function buildOutputPath(
   inputPath: string,
   extension: string,
-  destFolder?: string
+  destFolder?: string,
+  suffix = "_converted"
 ): string {
   // Normalise separators to forward-slash
   const normalised = inputPath.replace(/\\/g, "/");
@@ -26,7 +27,7 @@ export function buildOutputPath(
     : fileName;
 
   const dir = destFolder ? destFolder.replace(/\\/g, "/").replace(/\/$/, "") : dirPart;
-  return `${dir}/${nameWithoutExt}_converted.${extension}`;
+  return `${dir}/${nameWithoutExt}${suffix}.${extension}`;
 }
 
 /** Format bytes as a human-readable string (KB, MB, GB). */

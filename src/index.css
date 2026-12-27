@@ -489,6 +489,78 @@ button { border: none; background: none; cursor: pointer; font: inherit; }
   margin-bottom: 10px;
 }
 
+/* ── Video trim: preview and two-handle slider ───────────────────────────── */
+.trim-preview {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  background: #000;
+  border-radius: 10px;
+}
+
+/* The two inputs overlap. Each one is a handle width short on the other's side,
+   so the start handle always sits left of the end handle and both stay
+   grabbable when they touch. A value p is at: handle + p * (100% - 2 handles). */
+.trim-slider {
+  --trim-handle: 14px;
+  position: relative;
+  height: 32px;
+}
+.trim-track,
+.trim-selection {
+  position: absolute;
+  top: 12px;
+  height: 8px;
+}
+.trim-track {
+  left: var(--trim-handle);
+  right: var(--trim-handle);
+  background: var(--border2);
+}
+.trim-selection {
+  left: calc(var(--trim-handle) + var(--trim-from) * (100% - 2 * var(--trim-handle)));
+  width: calc((var(--trim-to) - var(--trim-from)) * (100% - 2 * var(--trim-handle)));
+  background: var(--accent);
+}
+.trim-range {
+  position: absolute;
+  top: 0;
+  height: 32px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  pointer-events: none;
+}
+.trim-range-start { left: 0; width: calc(100% - var(--trim-handle)); }
+.trim-range-end   { left: var(--trim-handle); width: calc(100% - var(--trim-handle)); }
+/* The focus ring goes on the handle, not on the whole full-width input. */
+.trim-range:focus-visible { outline: none; }
+.trim-range::-webkit-slider-runnable-track { height: 32px; background: transparent; }
+.trim-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--trim-handle);
+  height: 32px;
+  background: var(--accent);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+.trim-range-start::-webkit-slider-thumb { border-radius: 7px 2px 2px 7px; }
+.trim-range-end::-webkit-slider-thumb   { border-radius: 2px 7px 7px 2px; }
+.trim-range:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--text); outline-offset: 1px; }
+.trim-range::-moz-range-track { background: transparent; }
+.trim-range::-moz-range-thumb {
+  width: var(--trim-handle);
+  height: 32px;
+  background: var(--accent);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 4px;
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+.trim-range:focus-visible::-moz-range-thumb { outline: 2px solid var(--text); outline-offset: 1px; }
+
 /* ── Animations ─────────────────────────────────────────────────────────────── */
 @keyframes fade-in {
   from { opacity: 0; transform: translateY(4px); }

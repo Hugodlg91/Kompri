@@ -53,6 +53,20 @@
     "maxQuality": "Max quality (slower)",
     "maxQualityHint": "Slow preset + light denoising before resizing"
   },
+  "trim": {
+    "label": "Trim video",
+    "start": "Start",
+    "end": "End",
+    "clipLength": "Clip length: {{duration}}",
+    "reset": "Reset trim",
+    "setStart": "Start here",
+    "setEnd": "End here",
+    "previewUnavailable": "Preview unavailable for this format. Trimming still works.",
+    "errorRange": "The selected range is not valid.",
+    "errorTooShort": "The clip must be at least 0.5 seconds long.",
+    "errorDuration": "Unknown video duration: trimming is not possible.",
+    "errorEmpty": "This clip contains no video frames. Choose another range."
+  },
   "status": {
     "ready": "Ready",
     "done": "Conversion complete",
@@ -135,7 +149,11 @@
     "success": "Conversion complete!",
     "openFile": "Open file",
     "openFolder": "Open folder",
-    "newConversion": "New conversion"
+    "newConversion": "New conversion",
+    "copyFile": "Copy file",
+    "fileCopied": "File copied",
+    "copyFailed": "Could not copy. Try again.",
+    "copyMissing": "File not found."
   },
   "batch": {
     "toggle": "Batch",

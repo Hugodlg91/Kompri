@@ -53,6 +53,20 @@
     "maxQuality": "Maximale Qualität (langsamer)",
     "maxQualityHint": "Slow-Preset + leichte Rauschminderung vor der Skalierung"
   },
+  "trim": {
+    "label": "Video zuschneiden",
+    "start": "Anfang",
+    "end": "Ende",
+    "clipLength": "Länge des Ausschnitts: {{duration}}",
+    "reset": "Zuschnitt zurücksetzen",
+    "setStart": "Anfang hier",
+    "setEnd": "Ende hier",
+    "previewUnavailable": "Keine Vorschau für dieses Format. Das Zuschneiden funktioniert trotzdem.",
+    "errorRange": "Der gewählte Bereich ist ungültig.",
+    "errorTooShort": "Der Ausschnitt muss mindestens 0,5 Sekunden lang sein.",
+    "errorDuration": "Videolänge unbekannt: Zuschneiden nicht möglich.",
+    "errorEmpty": "Dieser Ausschnitt enthält keine Bilder. Wähle einen anderen Bereich."
+  },
   "status": {
     "ready": "Bereit",
     "done": "Konvertierung abgeschlossen",
@@ -135,7 +149,11 @@
     "success": "Konvertierung abgeschlossen!",
     "openFile": "Datei öffnen",
     "openFolder": "Ordner öffnen",
-    "newConversion": "Neue Konvertierung"
+    "newConversion": "Neue Konvertierung",
+    "copyFile": "Datei kopieren",
+    "fileCopied": "Datei kopiert",
+    "copyFailed": "Kopieren fehlgeschlagen. Versuche es erneut.",
+    "copyMissing": "Datei nicht gefunden."
   },
   "batch": {
     "toggle": "Stapel",
