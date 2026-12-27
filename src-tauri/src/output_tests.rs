@@ -99,6 +99,56 @@ fn preflight_rejects_files_and_directories_but_allows_unused_paths() {
 }
 
 #[test]
+fn cancelled_video_can_be_retried_at_the_same_path() {
+    let dir = TestDir::new();
+    let path = dir.file("vidéo & test.mp4").to_str().unwrap().to_string();
+    for error in [cancelled_error(), TRIM_EMPTY_ERROR.to_string()] {
+        let output = VideoOutput::new(&path).unwrap();
+        let temp_dir = output.path.parent().unwrap().to_path_buf();
+        assert_eq!(output.path.extension().unwrap(), "mp4");
+        assert!(!output.path.exists());
+        std::fs::write(&output.path, b"partial").unwrap();
+        assert_eq!(output.finish(Err(error.clone()), path.clone()), Err(error));
+        assert!(!temp_dir.exists());
+        assert!(!Path::new(&path).exists());
+    }
+
+    let output = VideoOutput::new(&path).unwrap();
+    let temp_dir = output.path.parent().unwrap().to_path_buf();
+    std::fs::write(&output.path, b"complete").unwrap();
+    let result = Ok(output.path.to_string_lossy().into_owned());
+    assert_eq!(output.finish(result, path.clone()), Ok(path.clone()));
+    assert_eq!(std::fs::read(&path).unwrap(), b"complete");
+    assert!(!temp_dir.exists());
+}
+
+#[test]
+fn video_keeps_existing_and_concurrent_outputs() {
+    let dir = TestDir::new();
+    let path = dir.file("out.mkv").to_str().unwrap().to_string();
+    let output = VideoOutput::new(&path).unwrap();
+    let temp_dir = output.path.parent().unwrap().to_path_buf();
+    std::fs::write(&output.path, b"converted").unwrap();
+    std::fs::write(&path, b"other writer").unwrap();
+    let result = Ok(output.path.to_string_lossy().into_owned());
+    assert_eq!(output.finish(result, path.clone()), Err(output_exists_error(&path)));
+    assert!(!temp_dir.exists());
+    assert_eq!(VideoOutput::new(&path).err(), Some(output_exists_error(&path)));
+    assert_eq!(std::fs::read(&path).unwrap(), b"other writer");
+}
+
+#[test]
+fn cancellation_never_deletes_a_concurrent_destination() {
+    let dir = TestDir::new();
+    let path = dir.file("out.mp4").to_str().unwrap().to_string();
+    let output = VideoOutput::new(&path).unwrap();
+    std::fs::write(&output.path, b"partial").unwrap();
+    std::fs::write(&path, b"other writer").unwrap();
+    assert_eq!(output.finish(Err(cancelled_error()), path.clone()), Err(cancelled_error()));
+    assert_eq!(std::fs::read(&path).unwrap(), b"other writer");
+}
+
+#[test]
 fn concurrent_conversions_do_not_share_an_output() {
     let dir = TestDir::new();
     let input = dir.input();

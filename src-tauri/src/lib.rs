@@ -1,3 +1,4 @@
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
@@ -363,6 +364,58 @@ fn build_convert_video_args(
     args
 }
 
+/// Only remove the empty directory, leaving any unrelated files inside it alone.
+struct EmptyDir(PathBuf);
+
+impl Drop for EmptyDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir(&self.0);
+    }
+}
+
+/// FFmpeg needs a vacant path for -n and the original extension to select a muxer.
+/// A unique directory beside the destination keeps both paths on the same volume.
+struct VideoOutput {
+    // Drop the file before the directory.
+    path: tempfile::TempPath,
+    _dir: EmptyDir,
+}
+
+impl VideoOutput {
+    fn new(output_path: &str) -> Result<Self, String> {
+        ensure_output_available(output_path)?;
+        let output = Path::new(output_path);
+        let parent = output
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let dir = tempfile::TempDir::new_in(parent).map_err(|e| e.to_string())?.keep();
+        let mut path = dir.join("video");
+        if let Some(ext) = output.extension() {
+            path.set_extension(ext);
+        }
+        Ok(Self {
+            path: tempfile::TempPath::from_path(path),
+            _dir: EmptyDir(dir),
+        })
+    }
+
+    fn finish(self, result: Result<String, String>, output_path: String) -> Result<String, String> {
+        result?;
+        // A competing writer may have won the destination after the preflight.
+        self.path
+            .persist_noclobber(&output_path)
+            .map_err(|e| {
+                if e.error.kind() == std::io::ErrorKind::AlreadyExists {
+                    output_exists_error(&output_path)
+                } else {
+                    e.error.to_string()
+                }
+            })?;
+        Ok(output_path)
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 #[tauri::command(rename_all = "snake_case")]
 async fn convert_video(
@@ -384,9 +437,11 @@ async fn convert_video(
         }
         None => None,
     };
+    let output = VideoOutput::new(&output_path)?;
+    let temp_path = output.path.to_string_lossy().into_owned();
     let args = build_convert_video_args(
         &input_path,
-        &output_path,
+        &temp_path,
         resolution.as_deref(),
         codec.as_deref(),
         bitrate.as_deref(),
@@ -400,18 +455,15 @@ async fn convert_video(
         slot,
         cancel,
         args,
-        output_path.clone(),
+        temp_path,
         true,
         None,
         trim.map(|t| t.duration_secs()),
     )
     .await;
 
-    // FFmpeg leaves a header-only file behind when nothing was encoded.
-    if matches!(result, Err(ref e) if e == TRIM_EMPTY_ERROR) {
-        let _ = std::fs::remove_file(&output_path);
-    }
-    result
+    // Terminated arrives after the child has exited, so Windows has released its file.
+    output.finish(result, output_path)
 }
 
 #[tauri::command(rename_all = "snake_case")]
