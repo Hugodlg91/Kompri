@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -296,14 +296,14 @@ export function VideoConverter({
   const isConverting = status === "converting";
   const isDone = status === "done";
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Hide the previous range's estimate before the next paint, including during the debounce.
+    setEstimate(null);
+    setEstimateError(null);
     if (mode !== "single" || !inputPath || targetPreset === "off") {
-      setEstimate(null);
-      setEstimateError(null);
       return;
     }
     let cancelled = false;
-    setEstimateError(null);
     const run = () => {
       estimateTargetSize(inputPath, activeTargetMb, targetCodec, activeTrim ?? undefined)
         .then((res) => {

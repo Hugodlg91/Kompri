@@ -345,16 +345,37 @@ describe("VideoConverter trimming", () => {
     await setup();
     await click("Discord (20 MB)");
     expect(callsTo("estimate_target_size")).toHaveLength(1);
+    expect(screen.getByText(/2000 kbps/)).toBeInTheDocument();
 
     vi.useFakeTimers();
     for (const value of ["5", "8", "12"]) {
       fireEvent.change(startSlider(), { target: { value } });
+      expect(screen.queryByText(/2000 kbps/)).not.toBeInTheDocument();
       await act(async () => { await vi.advanceTimersByTimeAsync(100); });
     }
     expect(callsTo("estimate_target_size")).toHaveLength(1);
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
     expect(callsTo("estimate_target_size")).toHaveLength(2);
     expect(callsTo("estimate_target_size")[1].trim).toEqual({ start_secs: 12, end_secs: 60 });
+  });
+
+  it("ignores an older estimate during the debounce and shows only the latest result", async () => {
+    await setup();
+    await click("Discord (20 MB)");
+    vi.useFakeTimers();
+    let resolveOld!: (value: typeof ESTIMATE) => void;
+    handlers.estimate_target_size = () => new Promise<typeof ESTIMATE>((resolve) => {
+      resolveOld = resolve;
+    });
+    fireEvent.change(startSlider(), { target: { value: "5" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    fireEvent.change(startSlider(), { target: { value: "12" } });
+    await act(async () => { resolveOld({ ...ESTIMATE, video_kbps: 3000 }); });
+    expect(screen.queryByText(/kbps/)).not.toBeInTheDocument();
+
+    handlers.estimate_target_size = () => ({ ...ESTIMATE, video_kbps: 4000 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(screen.getByText(/4000 kbps/)).toBeInTheDocument();
   });
 
   it("clears the trim on a new file and ignores a late media info answer", async () => {
