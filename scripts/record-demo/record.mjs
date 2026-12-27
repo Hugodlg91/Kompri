@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const outDir = join(root, "docs", "assets");
-const W = 1000, H = 760;
+const W = 1000, H = 830;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function center(loc) {

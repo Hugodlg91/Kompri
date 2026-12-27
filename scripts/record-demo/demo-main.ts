@@ -93,6 +93,8 @@ mockIPC(
         lastOut = args?.output_path ?? OUT;
         await simulatePasses();
         return lastOut;
+      case "copy_file_to_clipboard":
+        return null;
       case "cancel_conversion":
         cancelled = true;
         return null;

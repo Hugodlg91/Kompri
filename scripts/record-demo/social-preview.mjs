@@ -24,7 +24,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 
 async function run() {
 // 1. Real UI screenshot from the harness.
-const app = await browser.newPage({ viewport: { width: 1000, height: 760 }, deviceScaleFactor: 2 });
+const app = await browser.newPage({ viewport: { width: 1000, height: 830 }, deviceScaleFactor: 2 });
 const errors = [];
 app.on("pageerror", (e) => errors.push(String(e)));
 await app.goto(url);
