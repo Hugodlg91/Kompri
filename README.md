@@ -2,9 +2,13 @@
 
 # Kompri
 
-**Local, fast, and private media converter**
+**Compress a video to a target size in one click.**
 
-*Kompri (formerly MediaForge)*
+Choose Discord (20 MB), WhatsApp (16 MB), Gmail (25 MB) or your own size limit.
+
+Convert video, audio and images **entirely on your computer**. No uploads, accounts or ads.
+
+### [Download Kompri](https://github.com/Hugodlg91/Kompri/releases/latest)
 
 [![Version](https://img.shields.io/badge/version-1.4.0-6366f1?style=flat-square)](https://github.com/Hugodlg91/Kompri/releases)
 [![CI](https://github.com/Hugodlg91/Kompri/actions/workflows/ci.yml/badge.svg)](https://github.com/Hugodlg91/Kompri/actions/workflows/ci.yml)
@@ -12,47 +16,34 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-lightgrey?style=flat-square)](https://github.com/Hugodlg91/Kompri/releases)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%20v2-24c8db?style=flat-square)](https://tauri.app)
 
-<br />
-
-![Kompri Demo](docs/assets/kompri-demo.gif)
+![Kompri compresses a video with the Discord 20 MB preset and shows the result in conversion history](docs/assets/kompri-demo.gif)
 
 </div>
 
 ---
 
-## What is Kompri?
-
-Kompri is a desktop application that converts images, videos, and audio files **entirely on your machine** — no upload, no internet connection required, no account to create, no ads.
-
-It is designed for anyone who needs reliable, fast media conversion without sacrificing privacy or having to deal with bloated web tools or watermarks.
-
----
-
 ## Installation & First Launch
 
-Download the latest installer for your platform from the [**Releases**](https://github.com/Hugodlg91/Kompri/releases/latest) page:
+Choose an installer for **Kompri v1.4.0**. See the [changelog](CHANGELOG.md) for what’s new.
 
-- **Windows**: `Kompri_1.4.0_x64-setup.exe` (recommended) or `Kompri_1.4.0_x64_en-US.msi`
-- **macOS (Apple Silicon)**: `Kompri_1.4.0_aarch64.dmg`
-- **Linux**: `Kompri_1.4.0_amd64.AppImage`, `Kompri_1.4.0_amd64.deb` or `Kompri-1.4.0-1.x86_64.rpm`
+- **Windows x64** — [Kompri_1.4.0_x64-setup.exe](https://github.com/Hugodlg91/Kompri/releases/download/v1.4.0/Kompri_1.4.0_x64-setup.exe) (recommended) or [Kompri_1.4.0_x64_en-US.msi](https://github.com/Hugodlg91/Kompri/releases/download/v1.4.0/Kompri_1.4.0_x64_en-US.msi)
+- **macOS (Apple Silicon)** — [Kompri_1.4.0_aarch64.dmg](https://github.com/Hugodlg91/Kompri/releases/download/v1.4.0/Kompri_1.4.0_aarch64.dmg)
+- **Linux x64** — [Kompri_1.4.0_amd64.AppImage](https://github.com/Hugodlg91/Kompri/releases/download/v1.4.0/Kompri_1.4.0_amd64.AppImage), [Kompri_1.4.0_amd64.deb](https://github.com/Hugodlg91/Kompri/releases/download/v1.4.0/Kompri_1.4.0_amd64.deb) or [Kompri-1.4.0-1.x86_64.rpm](https://github.com/Hugodlg91/Kompri/releases/download/v1.4.0/Kompri-1.4.0-1.x86_64.rpm)
 
-> [!NOTE]
-> **First-launch security warning (Windows SmartScreen & macOS Gatekeeper)**
-> Kompri is an independent, free project and its binaries are not signed with a paid commercial code-signing certificate. Your OS will display a standard warning the very first time you launch it:
->
-> - **Windows (SmartScreen — *"Windows protected your PC"* / *"Windows a protégé votre ordinateur"*)**:
->   Click **More info** (*« Informations complémentaires »*) → **Run anyway** (*« Exécuter quand même »*).
-> - **macOS (Gatekeeper — *"Kompri cannot be opened because the developer cannot be verified"* / *"est endommagé"*)**:
->   Move `Kompri.app` to `/Applications`, then either:
->   - Run in Terminal: `xattr -cr /Applications/Kompri.app`
->   - Or **Right-click → Open** on `Kompri.app` (or allow it in **System Settings → Privacy & Security → Open Anyway**).
+### First launch
+
+Windows SmartScreen or macOS Gatekeeper may ask you to confirm that you want to open Kompri because they can’t verify the publisher.
+
+- **Windows** — If SmartScreen displays “Windows protected your PC”, select **More info** → **Run anyway**.
+- **macOS** — Move `Kompri.app` to `/Applications`. If Gatekeeper blocks it, right-click the app and choose **Open**, or use **System Settings → Privacy & Security → Open Anyway**. If macOS reports that the app is damaged, run `xattr -cr /Applications/Kompri.app` in Terminal.
 
 ### Upgrading from MediaForge (v1.2.1 and earlier)
 
 MediaForge was renamed **Kompri** in v1.2.2. Your settings and conversion history are kept on every platform (the app identifier `com.mediaforge.app` did not change).
 
-- **Windows (`.exe` installer)**: just run `Kompri_1.4.0_x64-setup.exe`. It offers to close MediaForge if it is running, then silently uninstalls it first (program files, Start Menu and Desktop shortcuts, old `MediaForge` right-click menu) without touching your settings or history. If the right-click menu was enabled, it comes back as **Kompri** the first time Kompri starts. A MediaForge shortcut you pinned to the taskbar must be pinned again.
-- **Windows (`.msi`)**: `Kompri_1.4.0_x64_en-US.msi` replaces an existing MediaForge `.msi` install (MediaForge is removed, Kompri goes to `Program Files\Kompri`). Do not mix the two formats: if you installed MediaForge with the `.exe`, use the Kompri `.exe` (and vice versa), otherwise uninstall MediaForge from *Settings → Apps* first.
+- **Windows** — Use the same installer format as your MediaForge installation. To switch between `.exe` and `.msi`, uninstall MediaForge from **Settings → Apps** first.
+  - The `.exe` offers to close MediaForge, then removes its program files, shortcuts and right-click menu. If enabled, the menu returns as **Kompri** on first launch. Pin Kompri to the taskbar again if needed.
+  - The `.msi` replaces the MediaForge MSI installation and installs Kompri in `Program Files\Kompri`.
 - **macOS**: the new `Kompri.app` does **not** replace `MediaForge.app` (different app name). After installing Kompri, drag `/Applications/MediaForge.app` to the Trash. Your settings are shared and stay in place.
 - **Linux**: the `.deb` / `.rpm` package name changed, so the MediaForge package is not removed automatically. Remove it with your package manager (for example `dpkg -l | grep -i forge` to find its name, then `sudo apt remove <name>`). AppImage users can simply delete the old `MediaForge_*.AppImage`.
 
@@ -182,15 +173,7 @@ Regenerate with `npm run record-demo` (requires Playwright Chromium or `CHROME_P
 npm run tauri build
 ```
 
-Generates native installers in `src-tauri/target/release/bundle/`:
-
-| Platform | Output |
-|---|---|
-| Windows | `Kompri_1.4.0_x64-setup.exe` (NSIS) + `Kompri_1.4.0_x64_en-US.msi` |
-| macOS | `Kompri_1.4.0_aarch64.dmg` |
-| Linux | `Kompri_1.4.0_amd64.AppImage` + `Kompri_1.4.0_amd64.deb` + `Kompri-1.4.0-1.x86_64.rpm` |
-
-> **Note:** Each platform can only build its own native installer. Use a CI/CD pipeline (e.g. GitHub Actions) to build all three simultaneously.
+The [native installers](#installation--first-launch) are generated in `src-tauri/target/release/bundle/`. Each platform builds its own installers. The [release workflow](.github/workflows/release.yml) builds all three platforms.
 
 ---
 
