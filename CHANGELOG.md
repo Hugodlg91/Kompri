@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.4.0] - Unreleased
+## [1.4.0] - 2026-12-28
 
 ### Added
 - **Trim video.** Choose the start and end of a single video before standard conversion or target-size compression. The panel starts collapsed. Use the handles, enter times or pick positions in the preview. You can still trim if the preview fails. The minimum clip length is 0.5 seconds, and the source must have a known duration of at least 1 second.
