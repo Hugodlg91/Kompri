@@ -4,7 +4,7 @@
 
 **Compress a video to a target size in one click.**
 
-Choose Discord (20 MB), WhatsApp (16 MB), Gmail (25 MB) or your own size limit.
+Choose Discord (20 MB), WhatsApp (16 MB), Gmail (25 MB), Telegram (50 MB) or your own size limit.
 
 Convert video, audio and images **entirely on your computer**. No uploads, accounts or ads.
 
@@ -65,7 +65,7 @@ MediaForge was renamed **Kompri** in v1.2.2. Your settings and conversion histor
   - Clips must be at least 0.5 seconds long. Trimming requires a known video duration of at least 1 second. If the preview is unavailable, you can still set the times.
   - The output name includes the selected range, e.g. `game_clip_20.5s-27.75s.mp4`. Trimming is available in the single-file converter only.
 - **1-Click "Target Size" Mode**:
-  - Built-in presets for **Discord (20 MB)**, **WhatsApp (16 MB)**, **Gmail (25 MB)**, plus **Custom MB** (default preset sizes are customizable in Settings)
+  - Built-in presets for **Discord (20 MB)**, **WhatsApp (16 MB)**, **Gmail (25 MB)**, **Telegram (50 MB)**, plus **Custom MB** (default preset sizes are customizable in Settings)
   - **2-Pass H.264 / H.265 encoding** with a **95% container safety budget** (`1 MB = 1,000,000 B`) so output files strictly stay under platform upload limits
   - **H.264 is the default codec.** H.265 gives better quality at the same size, but some recipients won't be able to play it. Choosing H.265 shows a short, non-blocking warning.
   - **"Max quality (slower)"** (off by default): a switch in the Video converter, with a default in Settings. It uses the x264/x265 `slow` preset instead of `medium`, plus a light `hqdn3d` denoise before resizing. In our measurements the quality gain comes mainly from the `slow` preset; the light denoise was neutral on our synthetic test clips (no measurable gain or loss). The target bitrate, the size check and the -10% retry are unchanged. It takes longer to encode (about 1.4× to 2.7× in our measurements). From the CLI, add `--max-quality` (see below). Without the flag, the Settings default applies.
@@ -95,7 +95,7 @@ MediaForge was renamed **Kompri** in v1.2.2. Your settings and conversion histor
 Kompri can also be automated from a terminal or script:
 
 ```bash
-# Compress video(s) to a platform preset (discord | whatsapp | gmail)
+# Compress video(s) to a platform preset (discord | whatsapp | gmail | telegram)
 Kompri.exe --action compress --preset discord -- "C:\Videos\clip.mp4"
 
 # Compress with Max quality (slow preset + light denoise); without the flag, the Settings default applies

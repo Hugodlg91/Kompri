@@ -33,7 +33,7 @@ pub struct CliStartupState {
 }
 
 fn is_valid_preset(preset: &str) -> bool {
-    matches!(preset, "discord" | "whatsapp" | "gmail")
+    matches!(preset, "discord" | "whatsapp" | "gmail" | "telegram")
 }
 
 fn is_valid_target_format(ext: &str) -> bool {
@@ -299,6 +299,23 @@ mod tests {
                 files: vec![r"C:\My Videos\clip 1.mp4".to_string()],
                 wait: false,
                 max_quality: None,
+            }
+        );
+    }
+
+    #[test]
+    fn test_parse_compress_telegram() {
+        let req = parse_cli_args(&s(&[
+            "Kompri.exe",
+            "--action=compress",
+            "--preset=telegram",
+            "clip.mp4",
+        ]))
+        .expect("should parse the Telegram preset");
+        assert_eq!(
+            req.action,
+            CliAction::Compress {
+                preset: "telegram".to_string()
             }
         );
     }

@@ -215,7 +215,7 @@ function MediaBatchFileList({
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-type TargetPreset = "off" | "discord" | "whatsapp" | "gmail" | "custom";
+type TargetPreset = "off" | "discord" | "whatsapp" | "gmail" | "telegram" | "custom";
 
 export function VideoConverter({
   externalFiles,
@@ -224,6 +224,7 @@ export function VideoConverter({
 } = {}) {
   const { t } = useTranslation();
   const { settings } = useSettingsContext();
+  const mbUnit = t("targetSize.mbUnit");
   const {
     progress, status, error, speed, currentTime, pass, totalPasses,
     results, batchIndex, batchTotal, currentFile,
@@ -262,17 +263,15 @@ export function VideoConverter({
     setMaxQuality(Boolean(settings.target_size_max_quality));
   }, [settings.target_size_max_quality]);
 
-  const discordMb = settings.preset_discord_mb ?? 20;
-  const whatsappMb = settings.preset_whatsapp_mb ?? 16;
-  const gmailMb = settings.preset_gmail_mb ?? 25;
+  const platformPresets = [
+    { id: "discord", name: "Discord", mb: settings.preset_discord_mb ?? 20 },
+    { id: "whatsapp", name: "WhatsApp", mb: settings.preset_whatsapp_mb ?? 16 },
+    { id: "gmail", name: "Gmail", mb: settings.preset_gmail_mb ?? 25 },
+    { id: "telegram", name: "Telegram", mb: settings.preset_telegram_mb ?? 50 },
+  ] as const;
   const activeTargetMb =
-    targetPreset === "discord"
-      ? discordMb
-      : targetPreset === "whatsapp"
-        ? whatsappMb
-        : targetPreset === "gmail"
-          ? gmailMb
-          : Math.max(1, parseFloat(customTargetMb) || 10);
+    platformPresets.find((preset) => preset.id === targetPreset)?.mb ??
+    Math.max(1, parseFloat(customTargetMb) || 10);
 
   const duration = mediaInfo?.duration ?? 0;
   const canTrim = mode === "single" && Number.isFinite(duration) && duration >= 1;
@@ -501,9 +500,10 @@ export function VideoConverter({
         <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
           {[
             { id: "off" as const, label: t("targetSize.off") },
-            { id: "discord" as const, label: `Discord (${discordMb} MB)` },
-            { id: "whatsapp" as const, label: `WhatsApp (${whatsappMb} MB)` },
-            { id: "gmail" as const, label: `Gmail (${gmailMb} MB)` },
+            ...platformPresets.map(({ id, name, mb }) => ({
+              id,
+              label: `${name} (${mb} ${mbUnit})`,
+            })),
             { id: "custom" as const, label: t("targetSize.custom") },
           ].map((preset) => (
             <button
@@ -529,7 +529,9 @@ export function VideoConverter({
               className="glass-input"
               style={{ width: "110px" }}
             />
-            <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-sub)" }}>MB</span>
+            <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-sub)" }}>
+              {mbUnit}
+            </span>
           </div>
         )}
 

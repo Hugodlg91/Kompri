@@ -41,6 +41,7 @@
     "passProgress": "Pass {{pass}}/{{total}}"
   },
   "targetSize": {
+    "mbUnit": "MB",
     "label": "Target size (1-click)",
     "off": "Off",
     "custom": "Custom",
