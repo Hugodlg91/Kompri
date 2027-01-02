@@ -200,6 +200,60 @@ describe("Target-size video compression, 2-pass progress, settings & CLI mini-mo
     expect(screen.getByText(/gameplay_converted\.mp4/)).toBeInTheDocument();
   });
 
+  it("uses the Telegram preset for estimates and compression after editing its size", async () => {
+    render(
+      <SettingsProvider>
+        <SettingsPage />
+        <VideoConverter />
+      </SettingsProvider>
+    );
+    await dropVideoFile("C:/videos/clip.mp4");
+    const telegram = await screen.findByRole("button", { name: "Telegram (50 MB)" });
+    fireEvent.click(telegram);
+    await waitFor(() => {
+      expect(mocks.invoke).toHaveBeenCalledWith(
+        "estimate_target_size",
+        expect.objectContaining({ target_mb: 50 })
+      );
+    });
+
+    const input = screen.getByRole("spinbutton", { name: "Telegram (MB)" });
+    fireEvent.change(input, { target: { value: "32" } });
+    expect(mocks.invoke).toHaveBeenCalledWith("save_settings", {
+      settings: expect.objectContaining({ preset_telegram_mb: 32 }),
+    });
+    expect(screen.getByRole("button", { name: "Telegram (32 MB)" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mocks.invoke).toHaveBeenCalledWith(
+        "estimate_target_size",
+        expect.objectContaining({ target_mb: 32 })
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: en.converter.convert }));
+    await waitFor(() => {
+      expect(mocks.invoke).toHaveBeenCalledWith(
+        "compress_video_to_size",
+        expect.objectContaining({ target_mb: 32, input_path: "C:/videos/clip.mp4" })
+      );
+    });
+  });
+
+  it("uses the French size unit for the Telegram preset and its settings field", async () => {
+    render(
+      <SettingsProvider>
+        <SettingsPage />
+        <VideoConverter />
+      </SettingsProvider>
+    );
+    await dropVideoFile("C:/videos/clip.mp4");
+    await act(async () => {
+      await i18n.changeLanguage("fr");
+    });
+    expect(screen.getByRole("button", { name: "Telegram (50 Mo)" })).toBeInTheDocument();
+    expect(screen.getByRole("spinbutton", { name: "Telegram (Mo)" })).toHaveValue(50);
+  });
+
   it("displays alreadyUnder notice and copyAsIs button when already_under_target is true, invoking compress_video_to_size with copy_if_under: true", async () => {
     mocks.invoke.mockImplementation((command: string) => {
       if (command === "get_settings") {
@@ -407,6 +461,7 @@ describe("Target-size video compression, 2-pass progress, settings & CLI mini-mo
     expect(result.current.settings.preset_discord_mb).toBe(20);
     expect(result.current.settings.preset_whatsapp_mb).toBe(16);
     expect(result.current.settings.preset_gmail_mb).toBe(25);
+    expect(result.current.settings.preset_telegram_mb).toBe(50);
     expect(result.current.settings.context_menu_enabled).toBe(false);
     expect(result.current.settings.target_size_max_quality).toBe(false);
   });
@@ -1014,6 +1069,7 @@ describe("Target-size video compression, 2-pass progress, settings & CLI mini-mo
       expect(loc.targetSize.label).toBeTruthy();
       expect(loc.targetSize.off).toBeTruthy();
       expect(loc.targetSize.custom).toBeTruthy();
+      expect(loc.targetSize.mbUnit).toBeTruthy();
       expect(loc.targetSize.estimatedResolution).toBeTruthy();
       expect(loc.targetSize.downscaled).toBeTruthy();
       expect(loc.targetSize.alreadyUnder).toBeTruthy();

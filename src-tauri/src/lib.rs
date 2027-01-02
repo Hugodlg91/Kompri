@@ -1618,6 +1618,9 @@ fn default_whatsapp_mb() -> f64 {
 fn default_gmail_mb() -> f64 {
     25.0
 }
+fn default_telegram_mb() -> f64 {
+    50.0
+}
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Settings {
@@ -1633,6 +1636,8 @@ pub struct Settings {
     pub preset_whatsapp_mb: f64,
     #[serde(default = "default_gmail_mb")]
     pub preset_gmail_mb: f64,
+    #[serde(default = "default_telegram_mb")]
+    pub preset_telegram_mb: f64,
     #[serde(default)]
     pub context_menu_enabled: bool,
     /// Default state of the "Max quality (slower)" target-size option.
@@ -1652,6 +1657,7 @@ impl Default for Settings {
             preset_discord_mb: default_discord_mb(),
             preset_whatsapp_mb: default_whatsapp_mb(),
             preset_gmail_mb: default_gmail_mb(),
+            preset_telegram_mb: default_telegram_mb(),
             context_menu_enabled: false,
             target_size_max_quality: false,
         }
@@ -1691,6 +1697,10 @@ async fn get_settings(app: tauri::AppHandle) -> Result<Settings, String> {
         .and_then(|v| v.as_f64())
         .filter(|v| v.is_finite() && *v > 0.1)
         .unwrap_or(d.preset_gmail_mb);
+    let preset_telegram_mb = store.get("preset_telegram_mb")
+        .and_then(|v| v.as_f64())
+        .filter(|v| v.is_finite() && *v > 0.1)
+        .unwrap_or(d.preset_telegram_mb);
     let context_menu_enabled = store.get("context_menu_enabled")
         .and_then(|v| v.as_bool())
         .unwrap_or_else(|| context_menu::is_context_menu_registered().unwrap_or(false));
@@ -1707,6 +1717,7 @@ async fn get_settings(app: tauri::AppHandle) -> Result<Settings, String> {
         preset_discord_mb,
         preset_whatsapp_mb,
         preset_gmail_mb,
+        preset_telegram_mb,
         context_menu_enabled,
         target_size_max_quality,
     })
@@ -1724,6 +1735,7 @@ async fn save_settings(app: tauri::AppHandle, settings: Settings) -> Result<(), 
     store.set("preset_discord_mb", serde_json::json!(settings.preset_discord_mb));
     store.set("preset_whatsapp_mb", serde_json::json!(settings.preset_whatsapp_mb));
     store.set("preset_gmail_mb", serde_json::json!(settings.preset_gmail_mb));
+    store.set("preset_telegram_mb", serde_json::json!(settings.preset_telegram_mb));
     store.set("context_menu_enabled", serde_json::json!(settings.context_menu_enabled));
     store.set("target_size_max_quality", serde_json::json!(settings.target_size_max_quality));
     store.save().map_err(|e| e.to_string())?;
@@ -1905,6 +1917,7 @@ async fn execute_cli_file_action(
                 "discord" => (settings.preset_discord_mb, "_discord"),
                 "whatsapp" => (settings.preset_whatsapp_mb, "_whatsapp"),
                 "gmail" => (settings.preset_gmail_mb, "_gmail"),
+                "telegram" => (settings.preset_telegram_mb, "_telegram"),
                 _ => (settings.preset_discord_mb, "_compressed"),
             };
             let output_path = cli::build_unique_cli_output_path(input_path, suffix, "mp4");
@@ -2611,7 +2624,20 @@ mod tests {
         assert_eq!(Settings::default().preset_discord_mb, 20.0);
         assert_eq!(Settings::default().preset_whatsapp_mb, 16.0);
         assert_eq!(Settings::default().preset_gmail_mb, 25.0);
+        assert_eq!(Settings::default().preset_telegram_mb, 50.0);
         assert!(!Settings::default().target_size_max_quality);
+    }
+
+    #[test]
+    fn test_telegram_preset_in_existing_settings() {
+        let mut stored = serde_json::to_value(Settings::default()).unwrap();
+        stored.as_object_mut().unwrap().remove("preset_telegram_mb");
+        let legacy: Settings = serde_json::from_value(stored.clone()).unwrap();
+        assert_eq!(legacy.preset_telegram_mb, 50.0);
+
+        stored["preset_telegram_mb"] = serde_json::json!(32.0);
+        let custom: Settings = serde_json::from_value(stored).unwrap();
+        assert_eq!(custom.preset_telegram_mb, 32.0);
     }
 
     #[test]

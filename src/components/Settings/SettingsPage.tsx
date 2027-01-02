@@ -371,6 +371,7 @@ function PresetNumberInput({
 export function SettingsPage() {
   const { t } = useTranslation();
   const { settings, updateSettings } = useSettingsContext();
+  const mbUnit = t("targetSize.mbUnit");
   const [version, setVersion] = useState("");
   const [platform, setPlatform] = useState<string>("unknown");
   const [contextMenuEnabled, setContextMenuEnabled] = useState<boolean>(false);
@@ -561,19 +562,24 @@ export function SettingsPage() {
             </label>
             <div className="responsive-grid-3">
               <PresetNumberInput
-                label="Discord (MB)"
+                label={`Discord (${mbUnit})`}
                 value={settings.preset_discord_mb ?? 20}
                 onCommit={(v) => updateSettings({ preset_discord_mb: v })}
               />
               <PresetNumberInput
-                label="WhatsApp (MB)"
+                label={`WhatsApp (${mbUnit})`}
                 value={settings.preset_whatsapp_mb ?? 16}
                 onCommit={(v) => updateSettings({ preset_whatsapp_mb: v })}
               />
               <PresetNumberInput
-                label="Gmail (MB)"
+                label={`Gmail (${mbUnit})`}
                 value={settings.preset_gmail_mb ?? 25}
                 onCommit={(v) => updateSettings({ preset_gmail_mb: v })}
+              />
+              <PresetNumberInput
+                label={`Telegram (${mbUnit})`}
+                value={settings.preset_telegram_mb ?? 50}
+                onCommit={(v) => updateSettings({ preset_telegram_mb: v })}
               />
             </div>
 

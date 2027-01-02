@@ -14,6 +14,7 @@ export interface AppSettings {
   preset_discord_mb?: number;
   preset_whatsapp_mb?: number;
   preset_gmail_mb?: number;
+  preset_telegram_mb?: number;
   context_menu_enabled?: boolean;
   target_size_max_quality?: boolean;
 }
@@ -28,6 +29,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   preset_discord_mb: 20,
   preset_whatsapp_mb: 16,
   preset_gmail_mb: 25,
+  preset_telegram_mb: 50,
   context_menu_enabled: false,
   target_size_max_quality: false,
 };
@@ -59,6 +61,7 @@ export function useSettings() {
           preset_discord_mb: validMb(s?.preset_discord_mb, DEFAULT_SETTINGS.preset_discord_mb),
           preset_whatsapp_mb: s?.preset_whatsapp_mb ?? DEFAULT_SETTINGS.preset_whatsapp_mb,
           preset_gmail_mb: s?.preset_gmail_mb ?? DEFAULT_SETTINGS.preset_gmail_mb,
+          preset_telegram_mb: validMb(s?.preset_telegram_mb, DEFAULT_SETTINGS.preset_telegram_mb),
           context_menu_enabled: s?.context_menu_enabled ?? DEFAULT_SETTINGS.context_menu_enabled,
           target_size_max_quality:
             s?.target_size_max_quality ?? DEFAULT_SETTINGS.target_size_max_quality,
